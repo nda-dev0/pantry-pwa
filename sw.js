@@ -2,7 +2,7 @@
    sw.js — Service Worker: Cache-First للملفات الأساسية + تخزين اختياري لخطوط Google
    عند تعديل أي ملف: غيّر رقم VERSION ليُحدَّث الكاش عند المستخدمين.
    ===================================================================== */
-const VERSION = 'pantry-v1';
+const VERSION = 'pantry-v2';
 const CORE_CACHE = VERSION + '-core';
 const FONT_CACHE = VERSION + '-fonts';
 

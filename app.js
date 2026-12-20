@@ -1,563 +1,837 @@
 /* =====================================================================
-   app.js — ربط الواجهة (index.html) بـ PantryCore و PantryFeatures
-   إن اختلفت معرّفات index.html عندك، عدّلها هنا فقط في كائن SEL.
+   app.js — يربط index.html و style.css بـ PantryCore و PantryFeatures
+   إذا حدث أي خطأ يظهر شريط أحمر أعلى الشاشة بنصه.
    ===================================================================== */
 (function () {
   'use strict';
-  const Core = window.PantryCore, F = window.PantryFeatures;
-  if (!Core || !F) { console.error('PantryCore/PantryFeatures غير محمّلة — تحقق من ترتيب السكربتات'); return; }
 
-  // أول شيء: التقاط #share= ومسحه من شريط العنوان
-  const sharePayload = F.consumeShareHash();
+  /* ---------- شريط الأخطاء (للجوال بدون كونسول) ---------- */
+  function banner(msg) {
+    var b = document.getElementById('__err');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = '__err';
+      b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#A4452C;color:#fff;padding:8px 12px;font:13px/1.5 sans-serif;direction:ltr;text-align:left;white-space:pre-wrap;max-height:40vh;overflow:auto';
+      (document.body || document.documentElement).appendChild(b);
+    }
+    b.textContent += msg + '\n';
+  }
+  window.addEventListener('error', function (e) {
+    banner('Error: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    banner('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+  });
 
-  const SEL = {
-    search: '#searchInput', categoryFilter: '#categoryFilter', statusFilter: '#statusFilter',
-    itemsList: '#itemsList', emptyState: '#emptyState', stats: '#statsSummary',
-    addBtn: '#addItemBtn', voiceBtn: '#voiceBtn', voiceStatus: '#voiceStatus',
-    itemModal: '#itemModal', itemModalTitle: '#itemModalTitle', itemId: '#itemId', itemName: '#itemName',
-    itemCategory: '#itemCategory', itemLocation: '#itemLocation', itemQty: '#itemQty', itemUnit: '#itemUnit',
-    itemExpiry: '#itemExpiry', itemMinQty: '#itemMinQty', saveItem: '#saveItemBtn',
-    recipesList: '#recipesList', suggestBtn: '#suggestBtn', addRecipeBtn: '#addRecipeBtn',
-    recipeModal: '#recipeModal', recipeName: '#recipeName', recipeIngredients: '#recipeIngredients', saveRecipe: '#saveRecipeBtn',
-    shoppingList: '#shoppingList', shopCount: '#shoppingCount', shopInput: '#shopAddInput', shopAdd: '#shopAddBtn', shopRefresh: '#refreshShoppingBtn',
-    settingsBtn: '#settingsBtn', settingsModal: '#settingsModal', darkToggle: '#darkModeToggle', geminiKey: '#geminiKeyInput', saveSettings: '#saveSettingsBtn',
-    notifyBtn: '#notifyBtn', shareBtn: '#shareBtn', exportBtn: '#exportBtn', importBtn: '#importBtn', importFile: '#importFile',
-    importModal: '#importModal', importPreview: '#importPreview', importMerge: '#importMergeBtn', importReplace: '#importReplaceBtn', importCancel: '#importCancelBtn',
-    toastContainer: '#toastContainer'
+  var Core = window.PantryCore, F = window.PantryFeatures;
+  if (!Core || !F) { banner('PantryCore/PantryFeatures not loaded - check script order or earlier errors'); return; }
+
+  var sharePayload = F.consumeShareHash();
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return String(Math.round(n * 100) / 100); };
+  var state = { q: '', category: 'all', status: 'all', listening: false };
+
+  var GROUPS = {
+    grains: ['حبوب وأرز', 'بقوليات'],
+    oils: ['زيوت وسمن'],
+    spices: ['توابل وبهارات'],
+    canned: ['معلبات'],
+    nuts: ['مكسرات وتمور'],
+    fridge: ['ألبان وأجبان', 'لحوم ومجمدات']
   };
-
-  const $ = (s, r) => (r || document).querySelector(s);
-  const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
-  const el = k => $(SEL[k]);
-  const val = k => { const e = el(k); return e ? e.value : ''; };
-  const setVal = (k, v) => { const e = el(k); if (e) e.value = v == null ? '' : v; };
-  const on = (k, ev, fn) => { const e = el(k); if (e) e.addEventListener(ev, fn); };
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = n => String(Math.round(n * 100) / 100);
-
-  const state = { q: '', category: 'all', status: 'all', listening: false };
-  const STATUS_FILTERS = [['all', 'الكل'], ['safe', 'آمن'], ['warning', 'تحذير مبكر'], ['urgent', 'عاجل/منتهي'], ['low', 'ناقص']];
+  var CATS = Core.CATEGORIES.filter(function (c) { return c !== 'أخرى'; }).concat(['مكسرات وتمور', 'أخرى']);
+  var REASONS = { out: 'نفد', low: 'أقل من الحد الأدنى', manual: 'مضاف يدوياً' };
 
   /* ---------- النوافذ ---------- */
-  function openModal(m) {
+  function openModal(id) {
+    var m = $(id);
     if (!m) return;
-    if (m.tagName === 'DIALOG' && m.showModal) { if (!m.open) { try { m.showModal(); } catch (e) { m.setAttribute('open', ''); } } return; }
-    m.hidden = false; m.removeAttribute('aria-hidden');
-    m.classList.add('open', 'show', 'active');
+    m.classList.add('is-open');
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
   }
-  function closeModal(m) {
+  function closeModal(id) {
+    var m = $(id);
     if (!m) return;
-    if (m.tagName === 'DIALOG' && m.close) { if (m.open) m.close(); return; }
-    m.classList.remove('open', 'show', 'active');
-    m.setAttribute('aria-hidden', 'true'); m.hidden = true;
+    m.classList.remove('is-open');
+    m.setAttribute('aria-hidden', 'true');
+    if (!document.querySelector('.modal-overlay.is-open')) document.body.classList.remove('modal-open');
+  }
+  function confirmAsk(title, msg, okLabel) {
+    return new Promise(function (res) {
+      $('confirmTitle').textContent = title;
+      $('confirmMessage').textContent = msg;
+      $('confirmOkBtn').textContent = okLabel || 'تأكيد';
+      function done(v) {
+        $('confirmOkBtn').onclick = null; $('confirmCancelBtn').onclick = null;
+        closeModal('confirmModal'); res(v);
+      }
+      $('confirmOkBtn').onclick = function () { done(true); };
+      $('confirmCancelBtn').onclick = function () { done(false); };
+      openModal('confirmModal');
+    });
   }
 
-  /* ---------- Toast مع تراجع لمدة 5 ثوانٍ ---------- */
-  let toastTimer = 0, autoStyled = false;
-  function toastBox() {
-    let box = el('toastContainer');
-    if (!box) {
-      box = document.createElement('div'); box.id = 'toastContainer'; autoStyled = true;
-      Object.assign(box.style, { position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: '9999', direction: 'rtl', maxWidth: '92vw' });
-      document.body.appendChild(box);
-    }
-    return box;
-  }
+  /* ---------- الإشعارات (Toast) ---------- */
+  var toastTimer = 0;
   function toast(msg, opts) {
     opts = opts || {};
-    const box = toastBox();
+    var box = $('toastContainer');
     clearTimeout(toastTimer);
-    box.innerHTML = '';
-    const t = document.createElement('div');
-    t.className = 'toast'; t.setAttribute('role', 'status');
-    if (autoStyled) Object.assign(t.style, { display: 'flex', alignItems: 'center', gap: '12px', background: '#1F291E', color: '#FAF8F5', padding: '12px 16px', borderRadius: '12px', boxShadow: '0 6px 20px rgba(0,0,0,.25)', fontFamily: 'Tajawal, sans-serif' });
-    const s = document.createElement('span'); s.className = 'toast-msg'; s.textContent = msg; t.appendChild(s);
+    box.textContent = '';
+    var t = document.createElement('div');
+    t.className = 'toast';
+    var s = document.createElement('span');
+    s.className = 'toast__msg'; s.textContent = msg;
+    t.appendChild(s);
     if (opts.undo) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'toast-undo'; b.textContent = 'تراجع';
-      if (autoStyled) Object.assign(b.style, { background: 'transparent', color: '#B58938', border: '1px solid #B58938', borderRadius: '8px', padding: '4px 12px', cursor: 'pointer', fontFamily: 'inherit' });
-      b.addEventListener('click', () => {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'toast__undo'; b.textContent = 'تراجع';
+      b.addEventListener('click', function () {
         clearTimeout(toastTimer);
-        const label = Core.undo();
-        toast(label ? 'تم التراجع: ' + label : 'لا يوجد ما يُتراجع عنه');
+        var l = Core.undo();
+        toast(l ? 'تم التراجع: ' + l : 'لا يوجد ما يُتراجع عنه');
       });
       t.appendChild(b);
     }
     box.appendChild(t);
-    requestAnimationFrame(() => t.classList.add('show'));
-    toastTimer = setTimeout(() => { t.classList.remove('show'); setTimeout(() => { if (t.parentNode) t.remove(); }, 300); }, opts.duration || 5000);
+    toastTimer = setTimeout(function () {
+      t.classList.add('is-leaving');
+      setTimeout(function () { if (t.parentNode) t.remove(); }, 250);
+    }, opts.duration || 5000);
   }
 
-  /* ---------- الوضع الليلي ---------- */
-  function applyTheme(dark) {
-    const r = document.documentElement;
-    r.setAttribute('data-theme', dark ? 'dark' : 'light');
-    r.classList.toggle('dark', !!dark);
-    if (document.body) document.body.classList.toggle('dark-mode', !!dark);
-    const m = $('meta[name="theme-color"]');
+  /* ---------- المظهر ---------- */
+  function applyTheme() {
+    var s = Core.getSettings();
+    var t = s.theme || (s.darkMode ? 'dark' : 'auto');
+    document.documentElement.setAttribute('data-theme', t);
+    var dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', dark ? '#1F291E' : '#3B5238');
   }
-  try { applyTheme(Core.getSettings().darkMode); } catch (e) { /* ignore */ }
+  function applyVoiceSetting() {
+    var on = Core.getSettings().voiceEnabled !== false;
+    $('micFab').hidden = !on;
+  }
 
-  /* ---------- المخزن: فلترة وعرض ---------- */
-  const isLow = it => it.minQty > 0 && Core.totalIn(it, Core.primaryUnit(it), { skipExpired: true }).total < it.minQty;
+  /* ---------- المخزن ---------- */
+  function isLow(it) {
+    return it.minQty > 0 && Core.totalIn(it, Core.primaryUnit(it), { skipExpired: true }).total < it.minQty;
+  }
 
-  function filteredItems() {
-    const q = Core.normalizeSearch(state.q);
-    const qc = q ? Core.cleanName(state.q).normalizedName : '';
-    const rank = { safe: 0, warning: 1, urgent: 2 };
-    return Core.getItems().map(it => ({ it: it, info: Core.itemInfo(it) })).filter(x => {
-      if (state.category !== 'all' && x.it.category !== state.category) return false;
-      if (state.status === 'low') { if (!isLow(x.it)) return false; }
-      else if (state.status !== 'all' && x.info.status !== state.status) return false;
+  function filtered() {
+    var q = Core.normalizeSearch(state.q);
+    var qc = q ? Core.cleanName(state.q).normalizedName : '';
+    var group = GROUPS[state.category];
+    return Core.getItems().map(function (it) { return { it: it, info: Core.itemInfo(it) }; }).filter(function (x) {
+      if (group && group.indexOf(x.it.category) < 0) return false;
+      if (state.status === 'soon' && x.info.status !== 'warning') return false;
+      if (state.status === 'urgent' && x.info.status !== 'urgent') return false;
       if (q) {
-        const hay = Core.normalizeSearch(x.it.name) + ' ' + x.it.normalizedName;
+        var hay = Core.normalizeSearch(x.it.name) + ' ' + Core.normalizeSearch(x.it.location || '') + ' ' + x.it.normalizedName;
         if (hay.indexOf(q) < 0 && !(qc && hay.indexOf(qc) >= 0)) return false;
       }
       return true;
-    }).sort((a, b) => rank[b.info.status] - rank[a.info.status]
-      || (a.info.days === null ? 1e9 : a.info.days) - (b.info.days === null ? 1e9 : b.info.days)
-      || a.it.name.localeCompare(b.it.name, 'ar'));
+    }).sort(function (a, b) {
+      var rank = { safe: 0, warning: 1, urgent: 2 };
+      return (rank[b.info.status] - rank[a.info.status]) ||
+        ((a.info.days === null ? 1e9 : a.info.days) - (b.info.days === null ? 1e9 : b.info.days)) ||
+        a.it.name.localeCompare(b.it.name, 'ar');
+    });
   }
 
-  function qtyText(it) {
-    const m = new Map();
-    it.batches.forEach(b => { if (b.qty > 0) m.set(b.unit, (m.get(b.unit) || 0) + b.qty); });
-    if (!m.size) return 'نفد';
-    return Array.from(m).map(e => fmt(e[1]) + ' ' + e[0]).join(' + ');
+  function qtyParts(it) {
+    var m = new Map();
+    it.batches.forEach(function (b) { if (b.qty > 0) m.set(b.unit, (m.get(b.unit) || 0) + b.qty); });
+    if (!m.size) return ['نفد', ''];
+    var arr = Array.from(m);
+    if (arr.length === 1) return [fmt(arr[0][1]), arr[0][0]];
+    return [arr.map(function (e) { return fmt(e[1]) + ' ' + e[0]; }).join(' + '), ''];
   }
 
-  function itemCard(x) {
-    const it = x.it, info = x.info, id = esc(it.id);
-    const st = info.expired ? 'expired' : info.status;
-    const label = info.expired ? Core.STATUS_LABELS.expired : Core.STATUS_LABELS[info.status];
-    const low = isLow(it) ? '<span class="badge badge-low">ناقص</span>' : '';
-    const batches = info.batches.map(bi => {
-      const b = bi.batch;
-      const exp = b.expiryDate ? esc(b.expiryDate) + ' — ' + esc(Core.describeDays(bi.days)) : 'بدون تاريخ انتهاء';
-      return '<li class="batch status-' + (bi.expired ? 'expired' : bi.status) + '"><span>' + esc(fmt(b.qty)) + ' ' + esc(b.unit) + ' · ' + exp + '</span>' +
-        '<button type="button" class="btn-icon" data-action="del-batch" data-item="' + id + '" data-batch="' + esc(b.id) + '" aria-label="حذف الدفعة">🗑</button></li>';
-    }).join('');
-    return '<article class="item-card status-' + st + '" data-id="' + id + '">' +
-      '<header class="item-head"><h3 class="item-name">' + esc(it.name) + '</h3>' +
-      '<span class="badge badge-' + st + '">' + esc(label) + '</span>' + low + '</header>' +
-      '<div class="item-meta"><span class="item-category">' + esc(it.category) + '</span>' +
-      (it.location ? '<span class="item-location">📍 ' + esc(it.location) + '</span>' : '') +
-      (it.minQty > 0 ? '<span class="item-min">الحد الأدنى: ' + esc(fmt(it.minQty)) + '</span>' : '') + '</div>' +
-      '<div class="item-qty"><button type="button" class="qty-btn qty-dec" data-action="dec" data-id="' + id + '" aria-label="إنقاص">−</button>' +
-      '<strong class="qty-value">' + esc(qtyText(it)) + '</strong>' +
-      '<button type="button" class="qty-btn qty-inc" data-action="inc" data-id="' + id + '" aria-label="زيادة">+</button></div>' +
-      (batches ? '<ul class="batch-list">' + batches + '</ul>' : '') +
-      '<div class="item-actions"><button type="button" class="btn btn-ghost" data-action="edit" data-id="' + id + '">تعديل / إضافة دفعة</button>' +
-      '<button type="button" class="btn btn-danger" data-action="delete" data-id="' + id + '">حذف</button></div></article>';
+  function buildCard(x) {
+    var it = x.it, info = x.info;
+    var node = $('itemCardTemplate').content.firstElementChild.cloneNode(true);
+    node.dataset.id = it.id;
+    node.querySelector('.item-card__name').textContent = it.name;
+    var qp = qtyParts(it);
+    var qv = node.querySelector('.qty-value');
+    qv.textContent = qp[0];
+    if (qp[1] === '' && qp[0] !== 'نفد') qv.style.fontSize = '17px';
+    node.querySelector('.qty-unit').textContent = qp[1];
+
+    var low = isLow(it);
+    if (info.expired || info.status === 'urgent') node.classList.add('is-expired');
+    else if (info.status === 'warning') node.classList.add('is-soon');
+    if (low) node.classList.add('is-low');
+
+    var badge = node.querySelector('.badge');
+    var label = info.expired ? Core.STATUS_LABELS.expired : Core.STATUS_LABELS[info.status];
+    if (low) label += ' · ناقص';
+    badge.textContent = label;
+    if (info.expired || info.status === 'urgent') badge.classList.add('badge--expired');
+    else if (info.status === 'warning' || low) badge.classList.add('badge--soon');
+
+    node.querySelector('.item-card__location').textContent = [it.category, it.location].filter(Boolean).join(' · ');
+
+    var ul = node.querySelector('.item-card__batches');
+    info.batches.forEach(function (bi) {
+      var chip = $('batchChipTemplate').content.firstElementChild.cloneNode(true);
+      chip.querySelector('.batch-chip__qty').textContent = fmt(bi.batch.qty) + ' ' + bi.batch.unit;
+      chip.querySelector('.batch-chip__date').textContent = bi.batch.expiryDate ? Core.describeDays(bi.days) : 'بدون تاريخ';
+      if (bi.expired || bi.status === 'urgent') chip.classList.add('is-expired');
+      else if (bi.status === 'warning') chip.classList.add('is-soon');
+      ul.appendChild(chip);
+    });
+
+    var total = Core.totalIn(it, Core.primaryUnit(it), { skipExpired: true }).total;
+    var pct = it.minQty > 0 ? Math.min(100, total / (it.minQty * 3) * 100) : (total > 0 ? 100 : 0);
+    node.querySelector('.stock-bar span').style.width = Math.round(pct) + '%';
+    return node;
   }
 
   function renderInventory() {
-    const box = el('itemsList');
-    if (!box) return;
-    const list = filteredItems();
-    box.innerHTML = list.map(itemCard).join('');
-    const empty = el('emptyState');
-    if (empty) { empty.hidden = list.length > 0; empty.style.display = list.length ? 'none' : ''; }
+    var grid = $('itemsGrid');
+    var all = Core.getItems();
+    var list = filtered();
+    grid.textContent = '';
+    list.forEach(function (x) { grid.appendChild(buildCard(x)); });
+    $('itemsCount').textContent = list.length + ' صنف';
+    var empty = $('emptyState');
+    empty.hidden = list.length > 0;
+    empty.querySelector('.empty__title').textContent = all.length ? 'لا نتائج مطابقة' : 'المخزن فارغ هنا';
   }
 
   function renderStats() {
-    const box = el('stats');
-    if (!box) return;
-    const items = Core.getItems();
-    let urgent = 0, warning = 0, low = 0;
-    items.forEach(it => { const s = Core.itemInfo(it).status; if (s === 'urgent') urgent++; else if (s === 'warning') warning++; if (isLow(it)) low++; });
-    box.textContent = items.length + ' صنف · ' + urgent + ' عاجل · ' + warning + ' تحذير · ' + low + ' ناقص';
+    var items = Core.getItems(), soon = 0, urgent = 0;
+    items.forEach(function (it) {
+      var s = Core.itemInfo(it).status;
+      if (s === 'warning') soon++; else if (s === 'urgent') urgent++;
+    });
+    $('alertSoonCount').textContent = soon;
+    $('alertUrgentCount').textContent = urgent;
+    $('alertShoppingCount').textContent = Core.getShopping().length;
+    $('alertSoonCard').style.boxShadow = state.status === 'soon' ? '0 0 0 3px var(--accent)' : '';
+    $('alertUrgentCard').style.boxShadow = state.status === 'urgent' ? '0 0 0 3px var(--danger)' : '';
   }
 
   /* ---------- الوصفات ---------- */
-  function recipeCard(s, idx) {
-    const r = s.recipe, id = esc(r.id);
-    const exp = s.expiring.length ? '<p class="recipe-expiring">⏳ تستهلك مكونات قريبة الانتهاء: ' +
-      s.expiring.map(e => esc(e.name) + ' (' + esc(Core.describeDays(e.days)) + ')').join('، ') + '</p>' : '';
-    const miss = s.missing.length ? '<p class="recipe-missing">ينقصك: ' +
-      s.missing.map(g => esc(g.displayName)).join('، ') + '</p>' : '<p class="recipe-ready">✅ كل المكونات متوفرة</p>';
-    const approx = s.ingredients.some(g => g.approx) ? '<p class="recipe-note">بعض الكميات تقديرية (اختلاف الوحدات).</p>' : '';
-    return '<article class="recipe-card' + (idx === 0 ? ' recipe-top' : '') + '" data-id="' + id + '">' +
-      (idx === 0 ? '<span class="badge badge-top">طبخة اليوم</span>' : '') +
-      '<h3 class="recipe-name">' + esc(r.name) + '</h3>' +
-      '<div class="progress" role="progressbar" aria-valuenow="' + s.percent + '" aria-valuemin="0" aria-valuemax="100"><span style="display:block;height:100%;width:' + s.percent + '%"></span></div>' +
-      '<p class="recipe-percent">التوفر: ' + s.percent + '%</p>' + exp + miss + approx +
-      '<div class="recipe-actions"><button type="button" class="btn btn-primary" data-action="cook" data-id="' + id + '">تم الطبخ</button>' +
-      (s.missing.length ? '<button type="button" class="btn btn-ghost" data-action="recipe-shop" data-id="' + id + '">أضف النواقص للتسوق</button>' : '') +
-      '<button type="button" class="btn btn-danger" data-action="recipe-del" data-id="' + id + '">حذف</button></div></article>';
-  }
-
   function renderRecipes() {
-    const box = el('recipesList');
-    if (!box) return;
-    const list = F.suggestToday();
-    box.innerHTML = list.length ? list.map(recipeCard).join('') : '<p class="empty">لا توجد وصفات بعد. أضف وصفتك الأولى.</p>';
+    var grid = $('recipesGrid');
+    var all = F.suggestToday();
+    var list = $('cookableOnlyToggle').checked ? all.filter(function (s) { return !s.missing.length; }) : all;
+    grid.textContent = '';
+    list.forEach(function (s) {
+      var card = $('recipeCardTemplate').content.firstElementChild.cloneNode(true);
+      card.dataset.id = s.recipe.id;
+      card.querySelector('.recipe-card__name').textContent = s.recipe.name;
+      var st = 'التوفر ' + s.percent + '%';
+      if (s.missing.length) { st += ' · ينقصك: ' + s.missing.map(function (g) { return g.displayName; }).join('، '); card.classList.add('is-missing'); }
+      else st += ' · كل المكونات متوفرة ✓';
+      if (s.usesExpiring) st += ' · ⏳ تستهلك مكوناً قريب الانتهاء';
+      card.querySelector('.recipe-card__status').textContent = st;
+      var ul = card.querySelector('.recipe-card__ingredients');
+      s.ingredients.forEach(function (g) {
+        var li = document.createElement('li');
+        li.textContent = g.displayName + ' — ' + fmt(g.need) + ' ' + g.unit + (g.status === 'have' ? '' : ' (ناقص)');
+        if (g.status !== 'have') li.classList.add('is-missing');
+        ul.appendChild(li);
+      });
+      if (s.missing.length) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn btn--ghost btn--sm'; b.dataset.action = 'recipe-shop';
+        b.textContent = 'أضف النواقص للتسوق';
+        card.appendChild(b);
+      }
+      grid.appendChild(card);
+    });
+    $('recipesEmpty').hidden = list.length > 0;
   }
 
   /* ---------- التسوق ---------- */
-  const REASONS = { out: 'نفد', low: 'أقل من الحد الأدنى', manual: 'مضاف يدوياً' };
   function renderShopping() {
-    const list = Core.getShopping();
-    const cnt = el('shopCount');
-    if (cnt) cnt.textContent = list.length;
-    const box = el('shoppingList');
-    if (!box) return;
-    box.innerHTML = list.length ? list.map(e => '<li class="shop-item" data-id="' + esc(e.id) + '">' +
-      '<div class="shop-info"><strong>' + esc(e.name) + '</strong> <span class="shop-qty">' + esc(fmt(e.qty)) + ' ' + esc(e.unit) + '</span>' +
-      '<small class="shop-reason"> · ' + esc(REASONS[e.reason] || '') + '</small></div>' +
-      '<div class="shop-actions"><button type="button" class="btn btn-primary" data-action="bought" data-id="' + esc(e.id) + '">تم الشراء ↩ للمخزن</button>' +
-      '<button type="button" class="btn-icon" data-action="shop-del" data-id="' + esc(e.id) + '" aria-label="حذف">🗑</button></div></li>').join('')
-      : '<li class="empty">قائمة التسوق فارغة 🎉</li>';
+    var list = Core.getShopping();
+    var ul = $('shoppingList');
+    ul.textContent = '';
+    list.forEach(function (e) {
+      var li = $('shoppingRowTemplate').content.firstElementChild.cloneNode(true);
+      li.dataset.id = e.id;
+      var cb = li.querySelector('input[type="checkbox"]');
+      cb.checked = !!e.checked;
+      li.querySelector('.shop-row__name').textContent = e.name + ' — ' + fmt(e.qty) + ' ' + e.unit;
+      li.querySelector('.shop-row__tag').textContent = REASONS[e.reason] || '';
+      if (e.checked) li.classList.add('is-done');
+      ul.appendChild(li);
+    });
+    $('shoppingEmpty').hidden = list.length > 0;
+    $('shoppingClearDoneBtn').hidden = !list.some(function (e) { return e.checked; });
   }
 
-  let raf = 0;
-  function renderAll() { renderInventory(); renderStats(); renderShopping(); renderRecipes(); }
-  function scheduleRender() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderAll(); }); }
+  var raf = 0;
+  function renderAll() { renderInventory(); renderStats(); renderRecipes(); renderShopping(); }
+  function scheduleRender() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; renderAll(); }); }
+
+  /* ---------- التنقل ---------- */
+  function showView(id) {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('is-active', v.id === id); });
+    document.querySelectorAll('.nav-btn[data-view]').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === id); });
+    $('categoryBar').hidden = id !== 'viewPantry';
+    $('alertsBar').hidden = id !== 'viewPantry';
+    window.scrollTo(0, 0);
+  }
+  function toggleStatus(s) {
+    state.status = state.status === s ? 'all' : s;
+    showView('viewPantry');
+    renderAll();
+  }
 
   /* ---------- نافذة الصنف ---------- */
-  function resetItemForm() {
-    ['itemId', 'itemName', 'itemLocation', 'itemQty', 'itemExpiry', 'itemMinQty'].forEach(k => setVal(k, ''));
-    setVal('itemUnit', 'حبة');
-    const c = el('itemCategory'); if (c && c.options && c.options.length) c.selectedIndex = 0;
-  }
-  function openAdd(prefill) {
-    resetItemForm();
-    const t = el('itemModalTitle'); if (t) t.textContent = 'إضافة صنف';
-    if (prefill) {
-      setVal('itemName', prefill.displayName || prefill.name); setVal('itemQty', prefill.qty);
-      setVal('itemUnit', prefill.unit); setVal('itemLocation', prefill.location); setVal('itemExpiry', prefill.expiryDate);
-      if (prefill.category) setVal('itemCategory', prefill.category);
-    }
-    openModal(el('itemModal'));
-    const n = el('itemName'); if (n) n.focus();
-  }
-  function openEdit(id) {
-    const it = Core.getItem(id);
-    if (!it) return;
-    resetItemForm();
-    setVal('itemId', it.id); setVal('itemName', it.name); setVal('itemCategory', it.category);
-    setVal('itemLocation', it.location); setVal('itemMinQty', it.minQty || ''); setVal('itemUnit', Core.primaryUnit(it));
-    const t = el('itemModalTitle'); if (t) t.textContent = 'تعديل «' + it.name + '» — عبّئ الكمية لإضافة دفعة جديدة';
-    openModal(el('itemModal'));
+  function addBatchRow(b) {
+    var row = $('batchRowTemplate').content.firstElementChild.cloneNode(true);
+    row.dataset.id = b ? b.id : '';
+    row.dataset.unit = b ? b.unit : $('itemUnit').value;
+    row.querySelector('.batch-qty').closest('.field').querySelector('.field__label').textContent = 'الكمية (' + row.dataset.unit + ')';
+    row.querySelector('.batch-qty').value = b ? b.qty : '';
+    row.querySelector('.batch-expiry').value = b ? b.expiryDate : '';
+    row.querySelector('.batch-date').closest('.field').hidden = true;
+    row.style.gridTemplateColumns = '1fr 1.3fr auto';
+    row.querySelector('.batch-remove').addEventListener('click', function () { row.remove(); });
+    $('batchesList').appendChild(row);
   }
 
-  function saveItemForm() {
-    const name = val('itemName').trim();
+  function openItem(id, prefill) {
+    var it = id ? Core.getItem(id) : null;
+    $('itemId').value = it ? it.id : '';
+    $('itemModalTitle').textContent = it ? 'تعديل الصنف' : 'إضافة صنف جديد';
+    $('itemName').value = it ? it.name : '';
+    $('itemCategory').value = it ? it.category : CATS[0];
+    $('itemUnit').value = it ? Core.primaryUnit(it) : 'حبة';
+    $('itemLocation').value = it ? it.location : '';
+    $('itemMinQty').value = it ? (it.minQty || '') : 1;
+    $('itemNotes').closest('.field').hidden = true;
+    $('itemDeleteBtn').hidden = !it;
+    $('batchesList').textContent = '';
+    if (it) { it.batches.forEach(addBatchRow); }
+    else if (prefill) {
+      if (prefill.displayName) $('itemName').value = prefill.displayName;
+      if (prefill.category) $('itemCategory').value = prefill.category;
+      if (prefill.unit) $('itemUnit').value = prefill.unit;
+      if (prefill.location) $('itemLocation').value = prefill.location;
+      addBatchRow({ id: '', qty: prefill.qty || '', unit: $('itemUnit').value, expiryDate: prefill.expiryDate || '' });
+    } else addBatchRow(null);
+    openModal('itemModal');
+  }
+
+  function saveItem() {
+    var name = $('itemName').value.trim();
     if (!name) { toast('اكتب اسم الصنف'); return; }
-    const clean = Core.cleanName(name);
-    const qty = parseFloat(Core.normalizeChars(val('itemQty'))) || 0;
-    const unit = val('itemUnit').trim() || 'حبة';
-    const rawExp = val('itemExpiry').trim();
-    const exp = rawExp ? Core.normalizeDate(rawExp) : '';
-    if (rawExp && !exp) { toast('تعذّر فهم تاريخ الانتهاء'); return; }
-    const category = val('itemCategory') || clean.category || 'أخرى';
-    const id = val('itemId');
-    const before = Core.getShopping().length;
-    if (id) {
-      const clash = Core.getItems().find(i => i.normalizedName === clean.normalizedName && i.id !== id);
-      if (clash) { toast('يوجد صنف آخر بنفس الاسم'); return; }
-      Core.snapshot('تعديل ' + name);
-      Core.updateItem(id, { name: name, category: category, location: val('itemLocation').trim(), minQty: val('itemMinQty') });
-      if (qty > 0) Core.addBatch(id, { qty: qty, unit: unit, expiryDate: exp });
+    var clean = Core.cleanName(name);
+    var nn = clean.normalizedName || name;
+    var id = $('itemId').value;
+    var unit = $('itemUnit').value;
+    var batches = [];
+    document.querySelectorAll('#batchesList .batch-row').forEach(function (row) {
+      var qty = Core.num(row.querySelector('.batch-qty').value);
+      if (qty <= 0) return;
+      batches.push({ id: row.dataset.id || Core.uid(), qty: qty, unit: row.dataset.unit || unit, expiryDate: row.querySelector('.batch-expiry').value || '' });
+    });
+    var items = Core.getItems();
+    var clash = items.find(function (i) { return i.normalizedName === nn && i.id !== id; });
+    var item = id ? items.find(function (i) { return i.id === id; }) : null;
+    if (id && !item) { closeModal('itemModal'); return; }
+    if (id && clash) { toast('يوجد صنف آخر بنفس الاسم'); return; }
+    var category = $('itemCategory').value;
+    var location = $('itemLocation').value.trim();
+    var minQty = Core.num($('itemMinQty').value);
+    Core.snapshot((id ? 'تعديل ' : 'إضافة ') + name);
+    if (item) {
+      item.name = name; item.normalizedName = nn; item.category = category; item.location = location; item.minQty = minQty;
+      item.batches = batches;
+      if (batches.length) item.lastUnit = batches[0].unit; else item.lastUnit = unit;
     } else {
-      Core.snapshot('إضافة ' + name);
-      Core.addItem({ name: name, normalizedName: clean.normalizedName, category: category, location: val('itemLocation').trim(),
-        minQty: val('itemMinQty'), qty: qty, unit: unit, expiryDate: exp });
+      var target = clash;
+      if (!target) {
+        target = { id: Core.uid(), name: name, normalizedName: nn, category: category, location: location, minQty: minQty, batches: [], lastUnit: unit };
+        items.push(target);
+      } else if (location) target.location = location;
+      batches.forEach(function (b) {
+        var same = target.batches.find(function (x) { return x.unit === b.unit && (x.expiryDate || '') === (b.expiryDate || ''); });
+        if (same) same.qty = Core.round3(same.qty + b.qty); else target.batches.push(b);
+      });
     }
+    Core.saveItems(items);
     F.refreshShoppingList();
-    closeModal(el('itemModal'));
-    toast('تم حفظ «' + name + '»' + (Core.getShopping().length < before ? ' (أُزيل من التسوق)' : ''), { undo: true });
+    closeModal('itemModal');
+    toast('تم حفظ «' + name + '»', { undo: true });
   }
 
-  /* ---------- إجراءات سريعة ---------- */
-  function quick(id, dir) {
-    const it = Core.getItem(id);
-    if (!it) return;
-    const unit = Core.primaryUnit(it), step = Core.stepFor(unit);
-    const before = Core.getShopping().length;
-    Core.snapshot((dir > 0 ? 'زيادة ' : 'إنقاص ') + it.name);
-    const r = Core.adjustQty(id, dir * step);
-    if (dir < 0 && !(r.deducted > 0)) { Core.dropSnapshot(); toast('لا توجد كمية للخصم'); return; }
-    F.refreshShoppingList();
-    const added = Core.getShopping().length > before;
-    toast((dir > 0 ? 'زِيد ' : 'خُصم ') + fmt(step) + ' ' + unit + ' من «' + it.name + '»' + (added ? ' — أُضيف لقائمة التسوق' : ''), { undo: true });
-  }
-
-  function delItem(id) {
-    const it = Core.getItem(id);
+  function deleteItem(id) {
+    var it = Core.getItem(id);
     if (!it) return;
     Core.snapshot('حذف ' + it.name);
     Core.deleteItem(id);
     F.refreshShoppingList();
     toast('تم حذف «' + it.name + '»', { undo: true });
   }
-  function delBatch(itemId, batchId) {
-    const it = Core.getItem(itemId);
+
+  function quick(id, dir) {
+    var it = Core.getItem(id);
     if (!it) return;
-    Core.snapshot('حذف دفعة ' + it.name);
-    Core.deleteBatch(itemId, batchId);
+    var unit = Core.primaryUnit(it), step = Core.stepFor(unit);
+    var before = Core.getShopping().length;
+    Core.snapshot((dir > 0 ? 'زيادة ' : 'إنقاص ') + it.name);
+    var r = Core.adjustQty(id, dir * step);
+    if (dir < 0 && !(r.deducted > 0)) { Core.dropSnapshot(); toast('لا توجد كمية للخصم'); return; }
     F.refreshShoppingList();
-    toast('تم حذف الدفعة', { undo: true });
+    var added = Core.getShopping().length > before;
+    toast((dir > 0 ? 'زِيد ' : 'خُصم ') + fmt(step) + ' ' + unit + ' — «' + it.name + '»' + (added ? ' (أُضيف للتسوق)' : ''), { undo: true });
+  }
+
+  /* ---------- نافذة الوصفة ---------- */
+  function addIngRow(g) {
+    var row = $('ingredientRowTemplate').content.firstElementChild.cloneNode(true);
+    row.querySelector('.ingredient-name').value = g ? g.displayName : '';
+    row.querySelector('.ingredient-qty').value = g ? g.qty : '';
+    var lab = document.createElement('label');
+    lab.className = 'field';
+    var sp = document.createElement('span');
+    sp.className = 'field__label'; sp.textContent = 'الوحدة';
+    var sel = document.createElement('select');
+    sel.className = 'field__input ingredient-unit';
+    Core.UNITS.forEach(function (u) { sel.add(new Option(u, u)); });
+    sel.value = g ? g.unit : 'غرام';
+    if (sel.value !== (g ? g.unit : 'غرام')) sel.value = 'حبة';
+    lab.appendChild(sp); lab.appendChild(sel);
+    row.insertBefore(lab, row.querySelector('.ingredient-remove'));
+    row.style.gridTemplateColumns = '1.6fr 1fr 1.2fr auto';
+    row.querySelector('.ingredient-remove').addEventListener('click', function () { row.remove(); });
+    $('recipeIngredientsList').appendChild(row);
+  }
+
+  function openRecipe(id) {
+    var r = id ? Core.getRecipes().find(function (x) { return x.id === id; }) : null;
+    $('recipeId').value = r ? r.id : '';
+    $('recipeModalTitle').textContent = r ? 'تعديل وصفة' : 'إضافة وصفة';
+    $('recipeName').value = r ? r.name : '';
+    $('recipeNotes').value = r && r.notes ? r.notes : '';
+    $('recipeDeleteBtn').hidden = !r;
+    $('recipeIngredientsList').textContent = '';
+    if (r) r.ingredients.forEach(addIngRow); else addIngRow(null);
+    openModal('recipeModal');
+  }
+
+  function saveRecipe() {
+    var name = $('recipeName').value.trim();
+    var ings = [];
+    document.querySelectorAll('#recipeIngredientsList .ingredient-row').forEach(function (row) {
+      var n = row.querySelector('.ingredient-name').value.trim();
+      if (!n) return;
+      var c = Core.cleanName(n);
+      ings.push({ normalizedName: c.normalizedName || n, displayName: c.displayName || n,
+        qty: Core.num(row.querySelector('.ingredient-qty').value) || 1, unit: row.querySelector('.ingredient-unit').value });
+    });
+    if (!name || !ings.length) { toast('اكتب اسم الطبخة ومكوّناً واحداً على الأقل'); return; }
+    var id = $('recipeId').value;
+    var list = Core.getRecipes();
+    Core.snapshot('وصفة ' + name);
+    var notes = $('recipeNotes').value.trim();
+    var existing = id ? list.find(function (x) { return x.id === id; }) : null;
+    if (existing) { existing.name = name; existing.ingredients = ings; existing.notes = notes; }
+    else list.push({ id: Core.uid(), name: name, ingredients: ings, notes: notes });
+    Core.saveRecipes(list);
+    closeModal('recipeModal');
+    toast('تم حفظ الوصفة «' + name + '»', { undo: true });
+  }
+
+  function deleteRecipe(id) {
+    var r = Core.getRecipes().find(function (x) { return x.id === id; });
+    if (!r) return;
+    Core.snapshot('حذف وصفة ' + r.name);
+    F.deleteRecipe(id);
+    toast('حُذفت الوصفة «' + r.name + '»', { undo: true });
   }
 
   function cook(id) {
-    const r = F.cookRecipe(id);
+    var r = F.cookRecipe(id);
     if (!r.ok) { toast(r.error || 'تعذّر الخصم'); return; }
-    let msg = 'تم الطبخ — خُصمت ' + r.used.length + ' مكونات';
+    var msg = 'تم الطبخ — خُصمت ' + r.used.length + ' مكونات';
     if (r.unconvertible.length) msg += ' · عدّل يدوياً (اختلاف الوحدة): ' + r.unconvertible.join('، ');
-    else if (r.short.length) msg += ' · الكمية لم تكفِ: ' + r.short.map(s => s.name).join('، ');
+    else if (r.short.length) msg += ' · الكمية لم تكفِ: ' + r.short.map(function (s) { return s.name; }).join('، ');
     toast(msg, { undo: true, duration: 7000 });
   }
 
-  /* ---------- الإدخال الصوتي ---------- */
-  function setVoiceUI(active, text) {
-    const b = el('voiceBtn');
-    if (b) { b.classList.toggle('listening', active); b.setAttribute('aria-pressed', String(active)); }
-    const s = el('voiceStatus');
-    if (s) s.textContent = text || '';
+  /* ---------- التسوق: إجراءات ---------- */
+  function addShopping() {
+    var inp = $('shoppingAddInput');
+    var v = inp.value.trim();
+    if (!v) return;
+    var p = Core.parseSpoken(v);
+    Core.snapshot('إضافة للتسوق');
+    var e = F.addManualShopping(p.displayName || v, p.qty, p.unitExplicit ? p.unit : '');
+    inp.value = '';
+    if (e) toast('أُضيف «' + e.name + '» لقائمة التسوق', { undo: true }); else Core.dropSnapshot();
+  }
+
+  async function clearBought() {
+    var done = Core.getShopping().filter(function (e) { return e.checked; });
+    if (!done.length) return;
+    var ok = await confirmAsk('تم الشراء', 'سيُضاف ' + done.length + ' عنصر إلى المخزن ويُزال من القائمة. متابعة؟', 'نعم');
+    if (!ok) return;
+    Core.snapshot('شراء من القائمة');
+    done.forEach(function (e) { F.markPurchased(e.id); });
+    toast('أُضيفت المشتريات إلى المخزن (حدّث تواريخ الانتهاء من «تعديل»)', { undo: true, duration: 7000 });
+  }
+
+  async function shareShopping() {
+    var list = Core.getShopping();
+    if (!list.length) { toast('القائمة فارغة'); return; }
+    var text = 'قائمة التسوق:\n' + list.map(function (e) { return '• ' + e.name + ' — ' + fmt(e.qty) + ' ' + e.unit; }).join('\n');
+    try {
+      if (navigator.share) { await navigator.share({ title: 'قائمة التسوق', text: text }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('نُسخت القائمة'); }
+    catch (e) { toast('تعذّرت المشاركة'); }
+  }
+
+  /* ---------- الصوت ---------- */
+  function setVoiceUI(active, status, transcript) {
+    $('voiceOverlay').hidden = !active;
+    $('micFab').classList.toggle('is-listening', active);
+    if (status != null) $('voiceStatus').textContent = status;
+    if (transcript != null) $('voiceTranscript').textContent = transcript;
   }
 
   function onVoice() {
     if (!Core.isVoiceSupported()) { toast('المتصفح لا يدعم التعرف الصوتي (جرّب Chrome)'); return; }
     if (state.listening) { Core.stopListening(); return; }
     Core.startListening({
-      onStart: () => { state.listening = true; setVoiceUI(true, 'أستمع…'); },
-      onInterim: t => setVoiceUI(true, t),
-      onFinal: t => handleSpoken(t),
-      onError: e => toast(e.message),
-      onEnd: () => { state.listening = false; setVoiceUI(false, ''); }
+      onStart: function () { state.listening = true; setVoiceUI(true, 'أنا أستمع…', ''); },
+      onInterim: function (t) { setVoiceUI(true, null, t); },
+      onFinal: function (t) { handleSpoken(t); },
+      onError: function (e) { toast(e.message); },
+      onEnd: function () { state.listening = false; setVoiceUI(false, '', ''); }
     });
   }
 
   function handleSpoken(text) {
-    const p = Core.parseSpoken(text);
+    var p = Core.parseSpoken(text);
     if (!p.ok) { toast('لم أفهم: «' + text + '»'); return; }
-    const existing = Core.getItems().find(i => i.normalizedName === p.normalizedName);
-    const unit = p.unitExplicit ? p.unit : (existing ? Core.primaryUnit(existing) : p.unit);
+    var existing = Core.getItems().find(function (i) { return i.normalizedName === p.normalizedName; });
+    var unit = p.unitExplicit ? p.unit : (existing ? Core.primaryUnit(existing) : p.unit);
     if (p.action === 'remove') {
       if (!existing) { toast('«' + p.displayName + '» غير موجود في المخزن'); return; }
       Core.snapshot('خصم ' + existing.name);
-      const r = Core.deductQty(existing.id, p.qty, unit);
+      var r = Core.deductQty(existing.id, p.qty, unit);
       if (!(r.deducted > 0)) { Core.dropSnapshot(); toast(r.unconvertible ? 'اختلاف الوحدة، عدّل الكمية يدوياً' : 'لا توجد كمية للخصم'); return; }
       F.refreshShoppingList();
       toast('خُصم ' + fmt(r.deducted) + ' ' + unit + ' من «' + existing.name + '»', { undo: true });
       return;
     }
-    if (!p.displayName) { openAdd(p); return; }
+    if (!p.displayName) { openItem(null, p); return; }
     Core.snapshot('إضافة ' + p.displayName);
     Core.addItem({ name: existing ? existing.name : p.displayName, normalizedName: p.normalizedName, category: p.category || 'أخرى',
       location: p.location, qty: p.qty, unit: unit, expiryDate: p.expiryDate });
     F.refreshShoppingList();
-    const bits = [];
+    var bits = [];
     if (p.location) bits.push(p.location);
     if (p.expiryDate) bits.push('ينتهي ' + p.expiryDate);
-    let msg = 'أُضيف ' + fmt(p.qty) + ' ' + unit + ' ' + p.displayName + (bits.length ? ' (' + bits.join('، ') + ')' : '');
+    var msg = 'أُضيف ' + fmt(p.qty) + ' ' + unit + ' ' + p.displayName + (bits.length ? ' (' + bits.join('، ') + ')' : '');
     if (p.dateFailed) msg += ' — تعذّر فهم تاريخ الانتهاء';
     toast(msg, { undo: true, duration: 6000 });
   }
 
   /* ---------- الاستيراد والمشاركة ---------- */
   function startImport(text) {
-    const r = F.stageImport(text);
+    var r = F.stageImport(text);
     if (!r.ok) { toast('تعذّر الاستيراد: ' + r.error); return; }
-    const p = r.preview;
-    const modal = el('importModal'), box = el('importPreview');
-    if (!modal || !box) {
-      if (window.confirm('استيراد ' + p.items + ' صنف و' + p.recipes + ' وصفة؟\nموافق = دمج ذكي، إلغاء = إلغاء')) finishImport('merge'); else F.cancelImport();
-      return;
-    }
-    box.innerHTML = '<p>ستتم قراءة <strong>' + p.items + '</strong> صنف (' + p.batches + ' دفعة) و<strong>' + p.recipes + '</strong> وصفة.</p>' +
-      '<ul><li>أصناف جديدة: ' + p.newItems + ' — أصناف مطابقة لما عندك: ' + p.matchedItems + '</li>' +
-      '<li>وصفات جديدة: ' + p.newRecipes + ' — مطابقة: ' + p.matchedRecipes + '</li></ul>' +
-      '<p><strong>دمج ذكي:</strong> يضيف الجديد ويدمج الدفعات (حسب المعرّف أو الاسم الموحّد).</p>' +
-      '<p class="warn"><strong>استبدال الكل:</strong> يمسح بياناتك الحالية (' + p.currentItems + ' صنف و' + p.currentRecipes + ' وصفة) ويضع المستورد مكانها. يمكنك التراجع خلال 5 ثوانٍ.</p>';
-    openModal(modal);
+    var p = r.preview;
+    $('mergeSummary').textContent = 'ستتم قراءة ' + p.items + ' صنف (' + p.batches + ' دفعة) و' + p.recipes + ' وصفة.';
+    $('mergeNewCount').textContent = p.newItems + p.newRecipes;
+    $('mergeUpdatedCount').textContent = p.matchedItems + p.matchedRecipes;
+    $('mergeConflictCount').textContent = 0;
+    var ul = $('mergeList');
+    ul.textContent = '';
+    [['أصناف جديدة', p.newItems], ['أصناف مطابقة لما عندك', p.matchedItems],
+     ['وصفات جديدة', p.newRecipes], ['وصفات مطابقة', p.matchedRecipes],
+     ['«الاستبدال» يمسح من عندك: أصناف', p.currentItems], ['«الاستبدال» يمسح من عندك: وصفات', p.currentRecipes]
+    ].forEach(function (a) {
+      var li = document.createElement('li');
+      var s1 = document.createElement('span'); s1.textContent = a[0];
+      var s2 = document.createElement('strong'); s2.textContent = a[1];
+      li.appendChild(s1); li.appendChild(s2); ul.appendChild(li);
+    });
+    $('mergeModeSelect').value = 'merge';
+    openModal('mergeModal');
   }
 
-  function finishImport(mode) {
-    const r = F.commitImport(mode);
-    closeModal(el('importModal'));
+  function finishImport() {
+    var mode = $('mergeModeSelect').value === 'replace' ? 'replace' : 'merge';
+    var r = F.commitImport(mode);
+    closeModal('mergeModal');
     if (!r.ok) { toast(r.error); return; }
     toast(r.mode === 'replace' ? 'تم الاستبدال: ' + r.items + ' صنف و' + r.recipes + ' وصفة'
       : 'تم الدمج: ' + r.addedItems + ' صنف جديد، ' + r.mergedItems + ' مدموج، ' + r.addedRecipes + ' وصفة جديدة', { undo: true, duration: 6000 });
   }
+  function cancelImport() { F.cancelImport(); closeModal('mergeModal'); }
 
-  async function onShare() {
-    const r = await F.shareNow();
+  async function onShareData() {
+    var r = await F.shareNow();
     if (!r.ok) { toast(r.error); return; }
     if (r.method === 'cancelled') return;
-    const msg = { share: 'تمت المشاركة', clipboard: 'نُسخ رابط المشاركة', download: 'حُفظ ملف pantry-sync.json (البيانات كبيرة للرابط)', manual: 'تعذّر النسخ التلقائي للرابط' }[r.method] || 'تم';
-    toast(msg);
+    toast({ share: 'تمت المشاركة', clipboard: 'نُسخ رابط المشاركة', download: 'حُفظ ملف pantry-sync.json', manual: 'تعذّر النسخ التلقائي للرابط' }[r.method] || 'تم');
   }
 
-  /* ---------- الإعدادات والإشعارات ---------- */
-  function loadSettingsUI() {
-    const s = Core.getSettings();
-    const d = el('darkToggle'); if (d) d.checked = !!s.darkMode;
-    setVal('geminiKey', s.geminiKey);
-  }
-  function saveSettingsUI() {
-    const d = el('darkToggle');
-    const patch = { geminiKey: val('geminiKey').trim() }; // يُحفظ محلياً فقط ولا يدخل أي رابط/ملف مشاركة
-    if (d) patch.darkMode = !!d.checked;
-    Core.saveSettings(patch);
-    applyTheme(Core.getSettings().darkMode);
-    toast('تم حفظ الإعدادات');
-  }
-  async function onNotify() {
-    const p = await Core.requestNotifications();
-    if (p === 'granted') { toast('تم تفعيل الإشعارات اليومية'); Core.notifyDaily({ force: true }); }
-    else toast(p === 'unsupported' ? 'المتصفح لا يدعم الإشعارات' : 'لم يتم منح إذن الإشعارات');
+  /* ---------- الإعدادات ---------- */
+  function openSettings() {
+    var s = Core.getSettings();
+    $('themeSelect').value = s.theme || (s.darkMode ? 'dark' : 'auto');
+    $('voiceEnabledToggle').checked = s.voiceEnabled !== false;
+    $('storageInfo').textContent = Core.getItems().length + ' صنف · ' + Core.getRecipes().length + ' وصفة · ' + Core.getShopping().length + ' في التسوق (محفوظة على هذا الجهاز فقط)';
+    openModal('settingsModal');
   }
 
-  /* ---------- التبويبات (اختياري: [data-tab] و [data-panel]) ---------- */
-  function showTab(name) {
-    const panels = $$('[data-panel]');
-    if (!panels.length) return;
-    panels.forEach(p => { const on = p.dataset.panel === name; p.hidden = !on; p.style.display = on ? '' : 'none'; p.classList.toggle('active', on); });
-    $$('[data-tab]').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
-    if (name === 'recipes') renderRecipes();
+  async function clearAll() {
+    var ok = await confirmAsk('مسح كل البيانات', 'سيُمسح كل المخزن والوصفات والتسوق من هذا الجهاز. يمكنك التراجع بعدها مباشرة.', 'مسح');
+    if (!ok) return;
+    Core.snapshot('مسح كل البيانات');
+    Core.saveItems([]); Core.saveRecipes([]); Core.saveShopping([]);
+    closeModal('settingsModal');
+    toast('تم مسح البيانات', { undo: true, duration: 8000 });
   }
 
-  /* ---------- ملء القوائم ---------- */
-  function fillSelect(k, options, firstAll) {
-    const s = el(k);
-    if (!s || s.tagName !== 'SELECT' || s.options.length) return;
-    if (firstAll) s.add(new Option('كل الأقسام', 'all'));
-    options.forEach(o => s.add(Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o)));
-  }
+  var deferredInstall = null;
+
+  /* ---------- تهيئة القوائم ---------- */
   function setupSelects() {
-    fillSelect('categoryFilter', Core.CATEGORIES, true);
-    fillSelect('statusFilter', STATUS_FILTERS, false);
-    fillSelect('itemCategory', Core.CATEGORIES, false);
-    fillSelect('itemUnit', Core.UNITS, false);
+    var c = $('itemCategory');
+    c.textContent = '';
+    CATS.forEach(function (x) { c.add(new Option(x, x)); });
+    var u = $('itemUnit');
+    u.textContent = '';
+    Core.UNITS.forEach(function (x) { u.add(new Option(x, x)); });
+    var opt = $('mergeModeSelect').querySelector('option[value="add-only"]');
+    if (opt) opt.remove();
+    var w = $('expiryWarnDays');
+    if (w && w.closest('.field')) w.closest('.field').hidden = true;
   }
 
   /* ---------- الربط ---------- */
   function bind() {
-    on('search', 'input', e => { state.q = e.target.value; renderInventory(); });
-    on('categoryFilter', 'change', e => { state.category = e.target.value; renderInventory(); });
-    on('statusFilter', 'change', e => { state.status = e.target.value; renderInventory(); });
-    on('addBtn', 'click', () => openAdd());
-    on('saveItem', 'click', saveItemForm);
-    on('voiceBtn', 'click', onVoice);
-    on('suggestBtn', 'click', () => {
-      showTab('recipes'); renderRecipes();
-      const top = F.suggestToday({ limit: 1 })[0];
-      toast(top ? 'طبخة اليوم المقترحة: ' + top.recipe.name + ' (' + top.percent + '%)' : 'لا توجد وصفات');
-      const b = el('recipesList'); if (b && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // البحث
+    $('searchInput').addEventListener('input', function (e) {
+      state.q = e.target.value;
+      $('searchClearBtn').hidden = !state.q;
+      showView('viewPantry');
+      renderInventory();
     });
-    on('addRecipeBtn', 'click', () => { setVal('recipeName', ''); setVal('recipeIngredients', ''); openModal(el('recipeModal')); });
-    on('saveRecipe', 'click', () => {
-      const name = val('recipeName').trim(), ings = F.parseIngredientLines(val('recipeIngredients'));
-      if (!name || !ings.length) { toast('اكتب اسم الوصفة ومكوناتها (مكوّن في كل سطر، مثال: أرز 500 غرام)'); return; }
-      Core.snapshot('وصفة ' + name);
-      F.addRecipe({ name: name, ingredients: ings });
-      closeModal(el('recipeModal'));
-      toast('أُضيفت الوصفة «' + name + '»', { undo: true });
+    $('searchClearBtn').addEventListener('click', function () {
+      $('searchInput').value = ''; state.q = ''; $('searchClearBtn').hidden = true; renderInventory();
     });
-    const addShop = () => {
-      const v = val('shopInput').trim(); if (!v) return;
-      const p = Core.parseSpoken(v);
-      Core.snapshot('إضافة للتسوق');
-      const e = F.addManualShopping(p.displayName || v, p.qty, p.unitExplicit ? p.unit : '');
-      setVal('shopInput', '');
-      if (e) toast('أُضيف «' + e.name + '» لقائمة التسوق', { undo: true }); else Core.dropSnapshot();
-    };
-    on('shopAdd', 'click', addShop);
-    on('shopInput', 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addShop(); } });
-    on('shopRefresh', 'click', () => { F.refreshShoppingList(); toast('تم تحديث قائمة التسوق'); });
-    on('settingsBtn', 'click', () => { loadSettingsUI(); openModal(el('settingsModal')); });
-    on('saveSettings', 'click', () => { saveSettingsUI(); closeModal(el('settingsModal')); });
-    on('darkToggle', 'change', e => { Core.saveSettings({ darkMode: e.target.checked }); applyTheme(e.target.checked); });
-    on('notifyBtn', 'click', onNotify);
-    on('shareBtn', 'click', onShare);
-    on('exportBtn', 'click', async () => { const r = await F.exportFile(); if (r.method !== 'cancelled') toast('تم تصدير ' + r.counts.items + ' صنف و' + r.counts.recipes + ' وصفة'); });
-    on('importBtn', 'click', () => { const f = el('importFile'); if (f) f.click(); });
-    on('importFile', 'change', async e => {
-      const f = e.target.files && e.target.files[0];
+
+    // إضافة
+    $('addItemBtn').addEventListener('click', function () { openItem(null); });
+    $('emptyAddBtn').addEventListener('click', function () { openItem(null); });
+
+    // التنبيهات
+    $('alertSoonCard').addEventListener('click', function () { toggleStatus('soon'); });
+    $('alertUrgentCard').addEventListener('click', function () { toggleStatus('urgent'); });
+    $('alertShoppingCard').addEventListener('click', function () { showView('viewShopping'); });
+
+    // الأقسام
+    $('categoryBar').addEventListener('click', function (e) {
+      var b = e.target.closest('.cat');
+      if (!b) return;
+      state.category = b.dataset.category;
+      document.querySelectorAll('.cat').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      renderInventory();
+    });
+
+    // التنقل السفلي
+    $('bottomNav').addEventListener('click', function (e) {
+      var b = e.target.closest('.nav-btn');
+      if (!b) return;
+      if (b.dataset.action === 'open-settings') { openSettings(); return; }
+      if (b.dataset.view) showView(b.dataset.view);
+    });
+
+    // بطاقات المخزن
+    $('itemsGrid').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-action]');
+      if (!t) return;
+      var card = t.closest('.item-card');
+      if (!card) return;
+      var id = card.dataset.id;
+      if (t.dataset.action === 'inc') quick(id, 1);
+      else if (t.dataset.action === 'dec') quick(id, -1);
+      else if (t.dataset.action === 'edit') openItem(id);
+    });
+
+    // نافذة الصنف
+    $('itemForm').addEventListener('submit', function (e) { e.preventDefault(); saveItem(); });
+    $('itemModalClose').addEventListener('click', function () { closeModal('itemModal'); });
+    $('itemCancelBtn').addEventListener('click', function () { closeModal('itemModal'); });
+    $('addBatchBtn').addEventListener('click', function () { addBatchRow(null); });
+    $('itemDeleteBtn').addEventListener('click', function () {
+      var id = $('itemId').value;
+      closeModal('itemModal');
+      if (id) deleteItem(id);
+    });
+    $('itemUnit').addEventListener('change', function () {
+      document.querySelectorAll('#batchesList .batch-row').forEach(function (row) {
+        if (row.dataset.id) return;
+        row.dataset.unit = $('itemUnit').value;
+        row.querySelector('.batch-qty').closest('.field').querySelector('.field__label').textContent = 'الكمية (' + row.dataset.unit + ')';
+      });
+    });
+    $('itemName').addEventListener('blur', function () {
+      if ($('itemId').value) return;
+      var c = Core.cleanName($('itemName').value);
+      if (c.known && c.category && CATS.indexOf(c.category) >= 0) $('itemCategory').value = c.category;
+    });
+
+    // الوصفات
+    $('addRecipeBtn').addEventListener('click', function () { openRecipe(null); });
+    $('cookableOnlyToggle').addEventListener('change', renderRecipes);
+    $('recipesGrid').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-action]');
+      if (!t) return;
+      var card = t.closest('.recipe-card');
+      if (!card) return;
+      var id = card.dataset.id;
+      if (t.dataset.action === 'cook') cook(id);
+      else if (t.dataset.action === 'edit-recipe') openRecipe(id);
+      else if (t.dataset.action === 'recipe-shop') {
+        var n = F.addMissingToShopping(id);
+        toast(n ? 'أُضيف ' + n + ' مكوّن لقائمة التسوق' : 'لا نواقص لإضافتها', n ? { undo: true } : {});
+      }
+    });
+    $('recipeForm').addEventListener('submit', function (e) { e.preventDefault(); saveRecipe(); });
+    $('recipeModalClose').addEventListener('click', function () { closeModal('recipeModal'); });
+    $('recipeCancelBtn').addEventListener('click', function () { closeModal('recipeModal'); });
+    $('addIngredientBtn').addEventListener('click', function () { addIngRow(null); });
+    $('recipeDeleteBtn').addEventListener('click', function () {
+      var id = $('recipeId').value;
+      closeModal('recipeModal');
+      if (id) deleteRecipe(id);
+    });
+
+    // التسوق
+    $('shoppingAddBtn').addEventListener('click', addShopping);
+    $('shoppingAddInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addShopping(); } });
+    $('shoppingShareBtn').addEventListener('click', shareShopping);
+    $('shoppingClearDoneBtn').addEventListener('click', clearBought);
+    $('shoppingList').addEventListener('change', function (e) {
+      if (!e.target.matches('input[type="checkbox"]')) return;
+      var li = e.target.closest('.shop-row');
+      var list = Core.getShopping();
+      var it = list.find(function (x) { return x.id === li.dataset.id; });
+      if (it) { it.checked = e.target.checked; Core.saveShopping(list); }
+    });
+    $('shoppingList').addEventListener('click', function (e) {
+      var b = e.target.closest('.shop-row__remove');
+      if (!b) return;
+      var li = b.closest('.shop-row');
+      Core.snapshot('حذف من التسوق');
+      F.removeShopping(li.dataset.id);
+      toast('حُذف من قائمة التسوق', { undo: true });
+    });
+
+    // الصوت
+    $('micFab').addEventListener('click', onVoice);
+    $('voiceCancelBtn').addEventListener('click', function () { Core.stopListening(); setVoiceUI(false, '', ''); });
+
+    // الإعدادات
+    $('settingsModalClose').addEventListener('click', function () { closeModal('settingsModal'); });
+    $('themeSelect').addEventListener('change', function (e) {
+      Core.saveSettings({ theme: e.target.value, darkMode: e.target.value === 'dark' });
+      applyTheme();
+    });
+    $('voiceEnabledToggle').addEventListener('change', function (e) {
+      Core.saveSettings({ voiceEnabled: e.target.checked });
+      applyVoiceSetting();
+    });
+    $('exportDataBtn').addEventListener('click', async function () {
+      var r = await F.exportFile();
+      if (r.method !== 'cancelled') toast('تم تصدير ' + r.counts.items + ' صنف و' + r.counts.recipes + ' وصفة');
+    });
+    $('shareDataBtn').addEventListener('click', onShareData);
+    $('importDataBtn').addEventListener('click', function () { $('importFileInput').click(); });
+    $('importFileInput').addEventListener('change', async function (e) {
+      var f = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!f) return;
       if (f.size > 5 * 1024 * 1024) { toast('الملف كبير جداً'); return; }
       try { startImport(await f.text()); } catch (err) { toast('تعذّرت قراءة الملف'); }
     });
-    on('importMerge', 'click', () => finishImport('merge'));
-    on('importReplace', 'click', () => finishImport('replace'));
-    on('importCancel', 'click', () => { F.cancelImport(); closeModal(el('importModal')); });
-
-    document.addEventListener('click', e => {
-      const closer = e.target.closest('[data-close]');
-      if (closer) { const m = closer.closest('dialog, .modal, [role="dialog"]'); if (m) { if (m === el('importModal')) F.cancelImport(); closeModal(m); } return; }
-      const tab = e.target.closest('[data-tab]');
-      if (tab) { showTab(tab.dataset.tab); return; }
-      const fs = e.target.closest('[data-filter-status]');
-      if (fs) { state.status = fs.dataset.filterStatus; $$('[data-filter-status]').forEach(b => b.classList.toggle('active', b === fs)); renderInventory(); return; }
-      const fc = e.target.closest('[data-filter-category]');
-      if (fc) { state.category = fc.dataset.filterCategory; $$('[data-filter-category]').forEach(b => b.classList.toggle('active', b === fc)); renderInventory(); return; }
-      const t = e.target.closest('[data-action]');
-      if (!t) return;
-      const id = t.dataset.id;
-      switch (t.dataset.action) {
-        case 'inc': quick(id, 1); break;
-        case 'dec': quick(id, -1); break;
-        case 'edit': openEdit(id); break;
-        case 'delete': delItem(id); break;
-        case 'del-batch': delBatch(t.dataset.item, t.dataset.batch); break;
-        case 'cook': cook(id); break;
-        case 'recipe-shop': {
-          const n = F.addMissingToShopping(id);
-          toast(n ? 'أُضيف ' + n + ' مكوّن لقائمة التسوق' : 'لا نواقص لإضافتها', n ? { undo: true } : {});
-          break;
-        }
-        case 'recipe-del': {
-          const r = F.getRecipes().find(x => x.id === id);
-          if (!r) break;
-          Core.snapshot('حذف وصفة ' + r.name); F.deleteRecipe(id);
-          toast('حُذفت الوصفة «' + r.name + '»', { undo: true });
-          break;
-        }
-        case 'bought': {
-          const r = F.markPurchased(id);
-          if (r.ok) toast('أُعيد «' + r.entry.name + '» للمخزن (أضف تاريخ الانتهاء من «تعديل»)', { undo: true });
-          break;
-        }
-        case 'shop-del': Core.snapshot('حذف من التسوق'); F.removeShopping(id); toast('حُذف من قائمة التسوق', { undo: true }); break;
-        default: break;
-      }
+    $('clearDataBtn').addEventListener('click', clearAll);
+    $('installAppBtn').addEventListener('click', async function () {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch (e) { /* ignore */ }
+      deferredInstall = null; $('installAppBtn').hidden = true;
+    });
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); deferredInstall = e; $('installAppBtn').hidden = false;
     });
 
-    document.addEventListener('visibilitychange', () => {
+    // الدمج
+    $('mergeConfirmBtn').addEventListener('click', finishImport);
+    $('mergeCancelBtn').addEventListener('click', cancelImport);
+    $('mergeModalClose').addEventListener('click', cancelImport);
+
+    // إغلاق عند الضغط على الخلفية أو Esc
+    document.querySelectorAll('.modal-overlay').forEach(function (ov) {
+      ov.addEventListener('click', function (e) {
+        if (e.target !== ov) return;
+        if (ov.id === 'confirmModal') $('confirmCancelBtn').click();
+        else if (ov.id === 'mergeModal') cancelImport();
+        else closeModal(ov.id);
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var open = document.querySelectorAll('.modal-overlay.is-open');
+      if (!open.length) return;
+      var top = open[open.length - 1];
+      if (top.id === 'confirmModal') $('confirmCancelBtn').click();
+      else if (top.id === 'mergeModal') cancelImport();
+      else closeModal(top.id);
+    });
+
+    document.addEventListener('visibilitychange', function () {
       if (!document.hidden) { F.refreshShoppingList(); scheduleRender(); Core.notifyDaily(); }
     });
-    window.addEventListener('storage', scheduleRender); // تحديث بين التبويبات
+    window.addEventListener('storage', scheduleRender);
   }
 
   /* ---------- Service Worker ---------- */
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
-    const ok = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    var ok = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if (!ok) return;
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        if (w) w.addEventListener('statechange', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing;
+        if (w) w.addEventListener('statechange', function () {
           if (w.state === 'installed' && navigator.serviceWorker.controller) toast('يتوفر تحديث للتطبيق — أعد فتحه لتفعيله', { duration: 8000 });
         });
       });
-    }).catch(err => console.warn('SW registration failed', err));
+    }).catch(function (err) { console.warn('SW registration failed', err); });
   }
 
   /* ---------- الإقلاع ---------- */
   function init() {
-    applyTheme(Core.getSettings().darkMode);
+    applyTheme();
+    applyVoiceSetting();
     F.seedRecipes();
     F.refreshShoppingList();
     setupSelects();
     bind();
     Core.subscribe(scheduleRender);
+    showView('viewPantry');
     renderAll();
-    showTab('inventory');
     registerSW();
     Core.notifyDaily();
     if (sharePayload) startImport(sharePayload);
@@ -565,5 +839,5 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
-  window.PantryApp = { render: renderAll, toast: toast, openAdd: openAdd };
+  window.PantryApp = { render: renderAll, toast: toast };
 })();
