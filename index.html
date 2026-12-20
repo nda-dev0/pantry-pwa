@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="auto">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مخزن البيت</title>
+<meta name="description" content="إدارة مخزن الطعام المنزلي: الكميات، الدفعات، تواريخ الانتهاء، الطبخات وقائمة التسوق.">
+<meta name="theme-color" content="#3B5238">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="مخزن البيت">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500&family=Vazirmatn:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- مكتبة الأيقونات -->
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ic-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="ic-grains" viewBox="0 0 24 24"><path d="M12 21V8M12 8c-2-1-3-3-3-5 2 0 3 2 3 5zM12 8c2-1 3-3 3-5-2 0-3 2-3 5zM12 14c-2-1-3-3-3-5M12 14c2-1 3-3 3-5M12 19c-2-1-3-2-3-4M12 19c2-1 3-2 3-4"/></symbol>
+  <symbol id="ic-oils" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></symbol>
+  <symbol id="ic-spices" viewBox="0 0 24 24"><rect x="6" y="8" width="12" height="13" rx="3"/><path d="M8 8V5h8v3M9 14h6"/></symbol>
+  <symbol id="ic-canned" viewBox="0 0 24 24"><path d="M5 7c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 7v10c0 1.7 3 3 7 3s7-1.3 7-3V7M5 12c0 1.7 3 3 7 3s7-1.3 7-3"/></symbol>
+  <symbol id="ic-nuts" viewBox="0 0 24 24"><path d="M12 3c4 3 6 7 6 11a6 6 0 0 1-12 0c0-4 2-8 6-11zM12 9v9"/></symbol>
+  <symbol id="ic-fridge" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M6 10h12M9 6v1.5M9 13v3"/></symbol>
+  <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="ic-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="ic-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></symbol>
+  <symbol id="ic-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="ic-box" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5M12 13v9"/></symbol>
+  <symbol id="ic-chef" viewBox="0 0 24 24"><path d="M7 14a4 4 0 0 1-.5-7.9A5 5 0 0 1 12 3a5 5 0 0 1 5.500 3.100A4 4 0 0 1 17 14v6H7v-6zM7 17h10"/></symbol>
+  <symbol id="ic-cart" viewBox="0 0 24 24"><path d="M3 4h2.500l2 11h10l2-8H7M9 20h.01M17 20h.01"/></symbol>
+  <symbol id="ic-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100"/></symbol>
+  <symbol id="ic-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15L6 17zM10 21h4"/></symbol>
+  <symbol id="ic-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="ic-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2L12 3zM12 10v5M12 18h.01"/></symbol>
+  <symbol id="ic-share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="18" cy="18" r="2.500"/><path d="M8.300 10.800l7.400-3.600M8.300 13.200l7.400 3.600"/></symbol>
+  <symbol id="ic-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="ic-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+</svg>
+
+<!-- الرأس -->
+<header id="appHeader" class="app-header">
+  <div class="brand">
+    <span id="appLogo" class="brand__logo" aria-hidden="true">
+      <svg class="icon"><use href="#ic-box"/></svg>
+    </span>
+    <h1 id="appTitle" class="brand__title">مخزن البيت</h1>
+  </div>
+
+  <div class="search">
+    <svg class="icon search__icon" aria-hidden="true"><use href="#ic-search"/></svg>
+    <input id="searchInput" class="search__input" type="search" placeholder="ابحث عن صنف أو مكان تخزين…" autocomplete="off" aria-label="بحث في المخزن">
+    <button id="searchClearBtn" class="icon-btn search__clear" type="button" aria-label="مسح البحث" hidden>
+      <svg class="icon"><use href="#ic-close"/></svg>
+    </button>
+  </div>
+
+  <button id="addItemBtn" class="btn btn--accent btn--add" type="button">
+    <svg class="icon"><use href="#ic-plus"/></svg>
+    <span>إضافة صنف جديد</span>
+  </button>
+</header>
+
+<!-- شريط التنبيهات الذكية -->
+<section id="alertsBar" class="alerts" aria-label="تنبيهات المخزن">
+  <button id="alertSoonCard" class="alert-card alert-card--soon" type="button">
+    <svg class="icon"><use href="#ic-clock"/></svg>
+    <span class="alert-card__text"><strong id="alertSoonCount" class="alert-card__num">0</strong><span class="alert-card__label">قارب على الانتهاء</span></span>
+  </button>
+  <button id="alertUrgentCard" class="alert-card alert-card--urgent" type="button">
+    <svg class="icon"><use href="#ic-alert"/></svg>
+    <span class="alert-card__text"><strong id="alertUrgentCount" class="alert-card__num">0</strong><span class="alert-card__label">عاجل أو منتهي</span></span>
+  </button>
+  <button id="alertShoppingCard" class="alert-card alert-card--shop" type="button">
+    <svg class="icon"><use href="#ic-cart"/></svg>
+    <span class="alert-card__text"><strong id="alertShoppingCount" class="alert-card__num">0</strong><span class="alert-card__label">قائمة التسوق</span></span>
+  </button>
+</section>
+
+<!-- أقسام المخزن -->
+<nav id="categoryBar" class="categories" aria-label="أقسام المخزن">
+  <button id="cat-all" class="cat is-active" type="button" data-category="all"><span class="cat__circle"><svg class="icon"><use href="#ic-all"/></svg></span><span class="cat__label">الكل</span></button>
+  <button id="cat-grains" class="cat" type="button" data-category="grains"><span class="cat__circle"><svg class="icon"><use href="#ic-grains"/></svg></span><span class="cat__label">حبوب وبقوليات</span></button>
+  <button id="cat-oils" class="cat" type="button" data-category="oils"><span class="cat__circle"><svg class="icon"><use href="#ic-oils"/></svg></span><span class="cat__label">زيوت وسمن</span></button>
+  <button id="cat-spices" class="cat" type="button" data-category="spices"><span class="cat__circle"><svg class="icon"><use href="#ic-spices"/></svg></span><span class="cat__label">توابل وبهارات</span></button>
+  <button id="cat-canned" class="cat" type="button" data-category="canned"><span class="cat__circle"><svg class="icon"><use href="#ic-canned"/></svg></span><span class="cat__label">معلبات</span></button>
+  <button id="cat-nuts" class="cat" type="button" data-category="nuts"><span class="cat__circle"><svg class="icon"><use href="#ic-nuts"/></svg></span><span class="cat__label">مكسرات وتمور</span></button>
+  <button id="cat-fridge" class="cat" type="button" data-category="fridge"><span class="cat__circle"><svg class="icon"><use href="#ic-fridge"/></svg></span><span class="cat__label">ثلاجة ومجمدات</span></button>
+</nav>
+
+<main class="app-main">
+
+  <!-- المخزن -->
+  <section id="viewPantry" class="view is-active" aria-label="المخزن">
+    <p class="view__meta"><span id="itemsCount">0 صنف</span></p>
+    <div id="itemsGrid" class="items-grid"></div>
+    <div id="emptyState" class="empty" hidden>
+      <svg class="icon empty__icon" aria-hidden="true"><use href="#ic-box"/></svg>
+      <h2 class="empty__title">المخزن فارغ هنا</h2>
+      <p class="empty__text">أضف أول صنف لتتابع كميته وتاريخ انتهائه.</p>
+      <button id="emptyAddBtn" class="btn btn--accent" type="button"><svg class="icon"><use href="#ic-plus"/></svg><span>إضافة صنف</span></button>
+    </div>
+  </section>
+
+  <!-- الطبخات -->
+  <section id="viewCooking" class="view" aria-label="الطبخات">
+    <div class="view__bar">
+      <h2 class="view__title">الطبخات</h2>
+      <button id="addRecipeBtn" class="btn btn--accent" type="button"><svg class="icon"><use href="#ic-plus"/></svg><span>إضافة وصفة</span></button>
+    </div>
+    <label class="switch-row">
+      <input id="cookableOnlyToggle" type="checkbox">
+      <span>أظهر ما أستطيع طبخه الآن فقط</span>
+    </label>
+    <div id="recipesGrid" class="recipes-grid"></div>
+    <div id="recipesEmpty" class="empty" hidden>
+      <svg class="icon empty__icon" aria-hidden="true"><use href="#ic-chef"/></svg>
+      <h2 class="empty__title">لا توجد وصفات بعد</h2>
+      <p class="empty__text">أضف وصفة وحدد مكوناتها لنعرف ما ينقصك قبل الطبخ.</p>
+    </div>
+  </section>
+
+  <!-- التسوق -->
+  <section id="viewShopping" class="view" aria-label="التسوق">
+    <div class="view__bar">
+      <h2 class="view__title">قائمة التسوق</h2>
+      <button id="shoppingShareBtn" class="btn btn--ghost" type="button"><svg class="icon"><use href="#ic-share"/></svg><span>مشاركة</span></button>
+    </div>
+    <div class="shop-add">
+      <input id="shoppingAddInput" class="field__input" type="text" placeholder="أضف شيئاً للقائمة…" autocomplete="off" aria-label="عنصر جديد في قائمة التسوق">
+      <button id="shoppingAddBtn" class="btn btn--positive" type="button"><svg class="icon"><use href="#ic-plus"/></svg><span>إضافة</span></button>
+    </div>
+    <ul id="shoppingList" class="shop-list"></ul>
+    <div id="shoppingEmpty" class="empty" hidden>
+      <svg class="icon empty__icon" aria-hidden="true"><use href="#ic-cart"/></svg>
+      <h2 class="empty__title">القائمة فارغة</h2>
+      <p class="empty__text">الأصناف التي تقل عن الحد الأدنى ستظهر هنا تلقائياً.</p>
+    </div>
+    <button id="shoppingClearDoneBtn" class="btn btn--ghost btn--block" type="button">حذف المشتراة</button>
+  </section>
+
+</main>
+
+<!-- شريط التنقل السفلي -->
+<nav id="bottomNav" class="bottom-nav" aria-label="التنقل الرئيسي">
+  <button id="navPantry" class="nav-btn is-active" type="button" data-view="viewPantry"><svg class="icon"><use href="#ic-box"/></svg><span>المخزن</span></button>
+  <button id="navCooking" class="nav-btn" type="button" data-view="viewCooking"><svg class="icon"><use href="#ic-chef"/></svg><span>الطبخات</span></button>
+  <button id="navShopping" class="nav-btn" type="button" data-view="viewShopping"><svg class="icon"><use href="#ic-cart"/></svg><span>التسوق</span></button>
+  <button id="navSettings" class="nav-btn" type="button" data-action="open-settings"><svg class="icon"><use href="#ic-gear"/></svg><span>الإعدادات</span></button>
+</nav>
+
+<!-- الميكروفون -->
+<button id="micFab" class="mic-fab" type="button" aria-label="أمر صوتي">
+  <svg class="icon"><use href="#ic-mic"/></svg>
+</button>
+<div id="voiceOverlay" class="voice-overlay" role="status" aria-live="polite" hidden>
+  <div class="voice-card">
+    <span class="voice-card__pulse" aria-hidden="true"></span>
+    <p id="voiceStatus" class="voice-card__status">أنا أستمع…</p>
+    <p id="voiceTranscript" class="voice-card__text"></p>
+    <button id="voiceCancelBtn" class="btn btn--ghost" type="button">إلغاء</button>
+  </div>
+</div>
+
+<!-- الإشعارات -->
+<div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+<!-- نافذة الصنف -->
+<div id="itemModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+    <header class="modal__head">
+      <h2 id="itemModalTitle" class="modal__title">إضافة صنف جديد</h2>
+      <button id="itemModalClose" class="icon-btn" type="button" aria-label="إغلاق"><svg class="icon"><use href="#ic-close"/></svg></button>
+    </header>
+    <form id="itemForm" class="modal__body" autocomplete="off" novalidate>
+      <input id="itemId" type="hidden">
+      <label class="field"><span class="field__label">اسم الصنف</span>
+        <input id="itemName" class="field__input" type="text" required placeholder="مثال: أرز بسمتي"></label>
+      <div class="field-row">
+        <label class="field"><span class="field__label">القسم</span>
+          <select id="itemCategory" class="field__input">
+            <option value="grains">حبوب وبقوليات</option>
+            <option value="oils">زيوت وسمن</option>
+            <option value="spices">توابل وبهارات</option>
+            <option value="canned">معلبات</option>
+            <option value="nuts">مكسرات وتمور</option>
+            <option value="fridge">ثلاجة ومجمدات</option>
+          </select></label>
+        <label class="field"><span class="field__label">الوحدة</span>
+          <select id="itemUnit" class="field__input">
+            <option value="kg">كيلو</option>
+            <option value="g">جرام</option>
+            <option value="l">لتر</option>
+            <option value="ml">مل</option>
+            <option value="pack">عبوة</option>
+            <option value="can">علبة</option>
+            <option value="bottle">زجاجة</option>
+            <option value="piece">حبة</option>
+          </select></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span class="field__label">مكان التخزين</span>
+          <input id="itemLocation" class="field__input" type="text" list="itemLocationList" placeholder="مثال: الرف الثاني">
+          <datalist id="itemLocationList">
+            <option value="رف المطبخ"></option>
+            <option value="الدولاب"></option>
+            <option value="غرفة التخزين"></option>
+            <option value="الثلاجة"></option>
+            <option value="الفريزر"></option>
+          </datalist></label>
+        <label class="field"><span class="field__label">حد التنبيه (أقل كمية)</span>
+          <input id="itemMinQty" class="field__input" type="number" inputmode="decimal" min="0" step="any" value="1"></label>
+      </div>
+
+      <div class="batches">
+        <div class="batches__head">
+          <h3 class="batches__title">الدفعات</h3>
+          <button id="addBatchBtn" class="btn btn--ghost btn--sm" type="button"><svg class="icon"><use href="#ic-plus"/></svg><span>إضافة دفعة</span></button>
+        </div>
+        <div id="batchesList" class="batches__list"></div>
+      </div>
+
+      <label class="field"><span class="field__label">ملاحظات</span>
+        <textarea id="itemNotes" class="field__input" rows="2" placeholder="اختياري"></textarea></label>
+    </form>
+    <footer class="modal__foot">
+      <button id="itemDeleteBtn" class="btn btn--danger" type="button"><svg class="icon"><use href="#ic-trash"/></svg><span>حذف</span></button>
+      <span class="modal__spacer"></span>
+      <button id="itemCancelBtn" class="btn btn--ghost" type="button">إلغاء</button>
+      <button id="itemSaveBtn" class="btn btn--positive" type="submit" form="itemForm">حفظ الصنف</button>
+    </footer>
+  </div>
+</div>
+
+<!-- نافذة الوصفة -->
+<div id="recipeModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recipeModalTitle">
+    <header class="modal__head">
+      <h2 id="recipeModalTitle" class="modal__title">إضافة وصفة</h2>
+      <button id="recipeModalClose" class="icon-btn" type="button" aria-label="إغلاق"><svg class="icon"><use href="#ic-close"/></svg></button>
+    </header>
+    <form id="recipeForm" class="modal__body" autocomplete="off" novalidate>
+      <input id="recipeId" type="hidden">
+      <label class="field"><span class="field__label">اسم الطبخة</span>
+        <input id="recipeName" class="field__input" type="text" required placeholder="مثال: كبسة دجاج"></label>
+      <div class="batches">
+        <div class="batches__head">
+          <h3 class="batches__title">المكونات</h3>
+          <button id="addIngredientBtn" class="btn btn--ghost btn--sm" type="button"><svg class="icon"><use href="#ic-plus"/></svg><span>إضافة مكون</span></button>
+        </div>
+        <div id="recipeIngredientsList" class="batches__list"></div>
+      </div>
+      <label class="field"><span class="field__label">طريقة التحضير والملاحظات</span>
+        <textarea id="recipeNotes" class="field__input" rows="4" placeholder="اختياري"></textarea></label>
+    </form>
+    <footer class="modal__foot">
+      <button id="recipeDeleteBtn" class="btn btn--danger" type="button"><svg class="icon"><use href="#ic-trash"/></svg><span>حذف</span></button>
+      <span class="modal__spacer"></span>
+      <button id="recipeCancelBtn" class="btn btn--ghost" type="button">إلغاء</button>
+      <button id="recipeSaveBtn" class="btn btn--positive" type="submit" form="recipeForm">حفظ الوصفة</button>
+    </footer>
+  </div>
+</div>
+
+<!-- نافذة معاينة المشاركة والدمج -->
+<div id="mergeModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mergeModalTitle">
+    <header class="modal__head">
+      <h2 id="mergeModalTitle" class="modal__title">معاينة الدمج</h2>
+      <button id="mergeModalClose" class="icon-btn" type="button" aria-label="إغلاق"><svg class="icon"><use href="#ic-close"/></svg></button>
+    </header>
+    <div class="modal__body">
+      <p id="mergeSummary" class="merge__summary">راجع التغييرات قبل تطبيقها على مخزنك.</p>
+      <div class="merge__stats">
+        <div class="stat stat--new"><strong id="mergeNewCount">0</strong><span>جديد</span></div>
+        <div class="stat stat--upd"><strong id="mergeUpdatedCount">0</strong><span>محدّث</span></div>
+        <div class="stat stat--conf"><strong id="mergeConflictCount">0</strong><span>متعارض</span></div>
+      </div>
+      <ul id="mergeList" class="merge__list"></ul>
+      <label class="field"><span class="field__label">طريقة التطبيق</span>
+        <select id="mergeModeSelect" class="field__input">
+          <option value="merge">دمج مع مخزني (الأحدث يفوز)</option>
+          <option value="add-only">إضافة الجديد فقط</option>
+          <option value="replace">استبدال مخزني بالكامل</option>
+        </select></label>
+    </div>
+    <footer class="modal__foot">
+      <span class="modal__spacer"></span>
+      <button id="mergeCancelBtn" class="btn btn--ghost" type="button">إلغاء</button>
+      <button id="mergeConfirmBtn" class="btn btn--positive" type="button">تأكيد الدمج</button>
+    </footer>
+  </div>
+</div>
+
+<!-- نافذة الإعدادات -->
+<div id="settingsModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <header class="modal__head">
+      <h2 id="settingsModalTitle" class="modal__title">الإعدادات</h2>
+      <button id="settingsModalClose" class="icon-btn" type="button" aria-label="إغلاق"><svg class="icon"><use href="#ic-close"/></svg></button>
+    </header>
+    <div class="modal__body">
+      <label class="field"><span class="field__label">التنبيه المبكر قبل الانتهاء (بالأيام)</span>
+        <input id="expiryWarnDays" class="field__input" type="number" inputmode="numeric" min="1" max="365" value="60"></label>
+      <label class="field"><span class="field__label">المظهر</span>
+        <select id="themeSelect" class="field__input">
+          <option value="auto">حسب الجهاز</option>
+          <option value="light">فاتح</option>
+          <option value="dark">ليلي</option>
+        </select></label>
+      <label class="switch-row">
+        <input id="voiceEnabledToggle" type="checkbox" checked>
+        <span>تفعيل الأوامر الصوتية</span>
+      </label>
+      <div class="settings__group">
+        <h3 class="batches__title">النسخ والمشاركة</h3>
+        <div class="settings__actions">
+          <button id="exportDataBtn" class="btn btn--ghost" type="button">تصدير نسخة احتياطية</button>
+          <button id="shareDataBtn" class="btn btn--ghost" type="button"><svg class="icon"><use href="#ic-share"/></svg><span>مشاركة المخزن</span></button>
+          <button id="importDataBtn" class="btn btn--ghost" type="button">استيراد ملف</button>
+          <input id="importFileInput" type="file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="settings__group">
+        <button id="installAppBtn" class="btn btn--accent btn--block" type="button" hidden>تثبيت التطبيق على الهاتف</button>
+        <p id="storageInfo" class="settings__info"></p>
+        <button id="clearDataBtn" class="btn btn--danger btn--block" type="button"><svg class="icon"><use href="#ic-trash"/></svg><span>مسح كل البيانات</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة التأكيد -->
+<div id="confirmModal" class="modal-overlay modal-overlay--center" aria-hidden="true">
+  <div class="modal modal--small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="modal__body">
+      <h2 id="confirmTitle" class="modal__title">تأكيد</h2>
+      <p id="confirmMessage" class="confirm__text"></p>
+    </div>
+    <footer class="modal__foot">
+      <span class="modal__spacer"></span>
+      <button id="confirmCancelBtn" class="btn btn--ghost" type="button">إلغاء</button>
+      <button id="confirmOkBtn" class="btn btn--positive" type="button">تأكيد</button>
+    </footer>
+  </div>
+</div>
+
+<!-- قوالب JS -->
+<template id="itemCardTemplate">
+  <article class="item-card" data-id="">
+    <header class="item-card__head">
+      <span class="item-card__icon" aria-hidden="true"><svg class="icon"><use href="#ic-box"/></svg></span>
+      <h3 class="item-card__name"></h3>
+      <button class="icon-btn item-card__edit" type="button" data-action="edit" aria-label="تعديل"><svg class="icon"><use href="#ic-edit"/></svg></button>
+    </header>
+    <div class="item-card__qty">
+      <button class="qty-btn" type="button" data-action="dec" aria-label="إنقاص"><svg class="icon"><use href="#ic-minus"/></svg></button>
+      <div class="qty-display"><span class="qty-value">0</span><span class="qty-unit"></span></div>
+      <button class="qty-btn" type="button" data-action="inc" aria-label="زيادة"><svg class="icon"><use href="#ic-plus"/></svg></button>
+    </div>
+    <div class="item-card__meta">
+      <span class="item-card__location"></span>
+      <span class="badge"></span>
+    </div>
+    <ul class="item-card__batches"></ul>
+    <div class="stock-bar" aria-hidden="true"><span></span></div>
+  </article>
+</template>
+
+<template id="batchChipTemplate">
+  <li class="batch-chip"><span class="batch-chip__qty"></span><span class="batch-chip__date"></span></li>
+</template>
+
+<template id="batchRowTemplate">
+  <div class="batch-row">
+    <label class="field"><span class="field__label">الكمية</span>
+      <input class="field__input batch-qty" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label class="field"><span class="field__label">تاريخ الانتهاء</span>
+      <input class="field__input batch-expiry" type="date"></label>
+    <label class="field"><span class="field__label">تاريخ الشراء</span>
+      <input class="field__input batch-date" type="date"></label>
+    <button class="icon-btn batch-remove" type="button" aria-label="حذف الدفعة"><svg class="icon"><use href="#ic-trash"/></svg></button>
+  </div>
+</template>
+
+<template id="ingredientRowTemplate">
+  <div class="ingredient-row">
+    <label class="field"><span class="field__label">المكوّن</span>
+      <input class="field__input ingredient-name" type="text" placeholder="مثال: أرز"></label>
+    <label class="field"><span class="field__label">الكمية</span>
+      <input class="field__input ingredient-qty" type="number" inputmode="decimal" min="0" step="any"></label>
+    <button class="icon-btn ingredient-remove" type="button" aria-label="حذف المكوّن"><svg class="icon"><use href="#ic-trash"/></svg></button>
+  </div>
+</template>
+
+<template id="recipeCardTemplate">
+  <article class="recipe-card" data-id="">
+    <header class="recipe-card__head">
+      <h3 class="recipe-card__name"></h3>
+      <button class="icon-btn recipe-card__edit" type="button" data-action="edit-recipe" aria-label="تعديل الوصفة"><svg class="icon"><use href="#ic-edit"/></svg></button>
+    </header>
+    <p class="recipe-card__status"></p>
+    <ul class="recipe-card__ingredients"></ul>
+    <button class="btn btn--positive btn--sm recipe-card__cook" type="button" data-action="cook">طبخت هذه الوصفة</button>
+  </article>
+</template>
+
+<template id="shoppingRowTemplate">
+  <li class="shop-row" data-id="">
+    <label class="shop-row__check"><input type="checkbox"><span class="shop-row__name"></span></label>
+    <span class="shop-row__tag"></span>
+    <button class="icon-btn shop-row__remove" type="button" aria-label="حذف"><svg class="icon"><use href="#ic-close"/></svg></button>
+  </li>
+</template>
+
+<template id="toastTemplate">
+  <div class="toast" role="status">
+    <span class="toast__msg"></span>
+    <button class="toast__undo" type="button">تراجع</button>
+  </div>
+</template>
+
+<script src="storage.js"></script>
+<script src="expiry.js"></script>
+<script src="voice.js"></script>
+<script src="recipes.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

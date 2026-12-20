@@ -1,0 +1,35 @@
+{
+  "name": "مخزن البيت",
+  "short_name": "المخزن",
+  "description": "إدارة مخزن الطعام المنزلي: الدفعات، تواريخ الصلاحية، الوصفات، وقائمة التسوق — يعمل بدون إنترنت.",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#3B5238",
+  "background_color": "#F5F0E6",
+  "categories": ["food", "lifestyle", "productivity"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%233B5238'/%3E%3Crect x='150' y='190' width='212' height='230' rx='40' fill='%23FAF8F5'/%3E%3Crect x='170' y='140' width='172' height='56' rx='18' fill='%23B58938'/%3E%3Cpath d='M200 270h112M200 320h112' stroke='%235C7A54' stroke-width='18' stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%233B5238'/%3E%3Crect x='150' y='190' width='212' height='230' rx='40' fill='%23FAF8F5'/%3E%3Crect x='170' y='140' width='172' height='56' rx='18' fill='%23B58938'/%3E%3Cpath d='M200 270h112M200 320h112' stroke='%235C7A54' stroke-width='18' stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%233B5238'/%3E%3Crect x='150' y='190' width='212' height='230' rx='40' fill='%23FAF8F5'/%3E%3Crect x='170' y='140' width='172' height='56' rx='18' fill='%23B58938'/%3E%3Cpath d='M200 270h112M200 320h112' stroke='%235C7A54' stroke-width='18' stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
